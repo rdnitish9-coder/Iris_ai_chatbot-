@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Iris · AI Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0d1222; --deep:#141b33; --panel:#1a2240; --line:#2a3560;
+  --pearl:#ece9f4; --mist:#9aa3c7; --gold:#d4b483; --gold-soft:#f0dcb8; --rose:#b98aa6;
+  --serif:"Cormorant Garamond",Georgia,serif; --sans:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{animation:pagein .7s ease both;font-family:var(--sans);background:var(--ink);color:var(--pearl);overflow:hidden;-webkit-font-smoothing:antialiased}
+
+@keyframes pagein{from{opacity:0}}
+body.leaving{opacity:0;transition:opacity .35s ease}
+
+/* ambient background */
+.aurora{position:fixed;inset:0;z-index:0;overflow:hidden}
+.aurora i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.38;animation:drift 22s ease-in-out infinite alternate}
+.aurora i:nth-child(1){width:46vmax;height:46vmax;background:#2c3f8f;top:-14vmax;left:-10vmax}
+.aurora i:nth-child(2){width:38vmax;height:38vmax;background:#6d3f68;bottom:-16vmax;right:-8vmax;animation-duration:28s;animation-delay:-6s}
+.aurora i:nth-child(3){width:24vmax;height:24vmax;background:#a8884f;opacity:.16;top:40%;left:55%;animation-duration:34s}
+@keyframes drift{to{transform:translate3d(8vmax,5vmax,0) scale(1.15)}}
+
+/* Auth Modal */
+.auth-overlay{position:fixed;inset:0;z-index:50;background:rgba(8,11,22,.82);backdrop-filter:blur(16px);
+  display:grid;place-items:center;padding:20px;transition:opacity .35s var(--ease)}
+.auth-overlay.hidden{opacity:0;pointer-events:none}
+.auth-card{width:100%;max-width:400px;background:rgba(20,27,51,.94);border:1px solid rgba(212,180,131,.35);
+  border-radius:24px;padding:30px 26px;box-shadow:0 28px 70px rgba(0,0,0,.65);display:flex;flex-direction:column;gap:18px}
+.auth-top{display:flex;align-items:center;gap:12px}
+.auth-top h2{font-family:var(--serif);font-size:1.75rem;font-weight:600;color:var(--gold-soft)}
+.auth-sub{font-size:.84rem;color:var(--mist);line-height:1.5}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:rgba(13,18,34,.7);padding:4px;border-radius:12px;border:1px solid var(--line)}
+.auth-tab{background:none;border:0;color:var(--mist);font:600 .82rem var(--sans);padding:8px;border-radius:9px;cursor:pointer;transition:all .25s}
+.auth-tab.active{background:linear-gradient(135deg,rgba(212,180,131,.24),rgba(212,180,131,.1));color:var(--gold-soft);border:1px solid rgba(212,180,131,.35)}
+.auth-form{display:flex;flex-direction:column;gap:12px}
+.auth-input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(13,18,34,.85);
+  color:var(--pearl);font:400 .92rem var(--sans);outline:0;transition:border-color .25s}
+.auth-input:focus{border-color:var(--gold)}
+.auth-btn{margin-top:4px;padding:12px;border-radius:12px;border:0;background:linear-gradient(135deg,var(--gold-soft),var(--gold));
+  color:#1b1608;font:600 .92rem var(--sans);cursor:pointer;transition:transform .25s,opacity .25s}
+.auth-btn:hover:not(:disabled){transform:translateY(-1px)}
+.auth-btn:disabled{opacity:.5;cursor:default}
+.auth-err{font-size:.8rem;color:#ff9b9b;min-height:1.1em}
+
+/* My Conversations Drawer */
+.backdrop{position:fixed;inset:0;z-index:19;background:rgba(7,10,20,.62);backdrop-filter:blur(4px);
+  opacity:0;pointer-events:none;transition:opacity .35s var(--ease)}
+.backdrop.open{opacity:1;pointer-events:auto}
+
+.drawer{position:fixed;top:0;left:0;bottom:0;z-index:20;width:min(310px,84vw);
+  background:rgba(16,22,43,.94);backdrop-filter:blur(18px);
+  border-right:1px solid rgba(212,180,131,.22);
+  display:flex;flex-direction:column;padding:18px 14px;
+  transform:translateX(-104%);transition:transform .42s var(--ease);
+  box-shadow:24px 0 60px rgba(0,0,0,.55)}
+.drawer.open{transform:translateX(0)}
+
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 14px;
+  border-bottom:1px solid rgba(154,163,199,.14)}
+.drawer-head h2{font-family:var(--serif);font-size:1.35rem;font-weight:600;color:var(--gold-soft);letter-spacing:.01em}
+.icon-btn{background:none;border:1px solid var(--line);color:var(--mist);width:32px;height:32px;border-radius:50%;
+  display:grid;place-items:center;cursor:pointer;transition:all .25s var(--ease)}
+.icon-btn:hover{color:var(--gold-soft);border-color:var(--gold);background:rgba(212,180,131,.08)}
+
+.new-conv{margin:14px 2px 10px;width:calc(100% - 4px);padding:10px 14px;border-radius:14px;
+  border:1px solid rgba(212,180,131,.45);background:linear-gradient(135deg,rgba(212,180,131,.16),rgba(212,180,131,.05));
+  color:var(--gold-soft);font:600 .86rem var(--sans);display:flex;align-items:center;justify-content:center;gap:8px;
+  cursor:pointer;transition:all .3s var(--ease)}
+.new-conv:hover{background:linear-gradient(135deg,rgba(212,180,131,.26),rgba(212,180,131,.1));transform:translateY(-1px)}
+
+.conv-list{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:4px 2px;
+  scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.conv-empty{color:var(--mist);font-size:.82rem;text-align:center;padding:28px 12px;line-height:1.5;opacity:.8}
+
+.conv-item{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;
+  border:1px solid transparent;background:rgba(26,34,64,.42);cursor:pointer;
+  transition:all .25s var(--ease)}
+.conv-item:hover{background:rgba(26,34,64,.82);border-color:rgba(154,163,199,.22)}
+.conv-item.active{background:rgba(212,180,131,.13);border-color:rgba(212,180,131,.5)}
+.conv-meta{flex:1;min-width:0}
+.conv-title{font-size:.86rem;font-weight:500;color:var(--pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv-item.active .conv-title{color:var(--gold-soft)}
+.conv-time{font-size:.7rem;color:var(--mist);margin-top:2px}
+.conv-del{opacity:0;background:none;border:0;color:var(--mist);font-size:1rem;line-height:1;padding:4px 6px;
+  border-radius:6px;cursor:pointer;transition:opacity .2s,color .2s,background .2s}
+.conv-item:hover .conv-del,.conv-item.active .conv-del{opacity:1}
+.conv-del:hover{color:#ff9b9b;background:rgba(255,107,107,.12)}
+
+.app{position:relative;z-index:1;height:100dvh;max-width:860px;margin:0 auto;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px)}
+
+/* header */
+header{display:flex;align-items:center;gap:10px;padding:18px 4px 14px;border-bottom:1px solid rgba(154,163,199,.14);flex-wrap:wrap}
+.orb{position:relative;width:36px;height:36px;border-radius:50%;flex:none;
+  background:radial-gradient(circle at 30% 28%,var(--gold-soft),var(--gold) 38%,#6d3f68 100%);
+  box-shadow:0 0 22px rgba(212,180,131,.45);animation:breathe 4.5s ease-in-out infinite}
+.orb::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid rgba(212,180,131,.35);animation:ring 4.5s ease-out infinite}
+@keyframes breathe{50%{transform:scale(1.07);box-shadow:0 0 34px rgba(212,180,131,.65)}}
+@keyframes ring{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+.title{flex:1;min-width:110px}
+.title h1{font-family:var(--serif);font-weight:600;font-size:1.6rem;letter-spacing:.01em;line-height:1}
+.status{font-size:.76rem;color:var(--mist);margin-top:4px;display:flex;align-items:center;gap:6px}
+.status b{width:6px;height:6px;border-radius:50%;background:#7fd1a8;box-shadow:0 0 0 0 rgba(127,209,168,.6);animation:pulse 2.4s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 7px rgba(127,209,168,0)}100%{box-shadow:0 0 0 0 rgba(127,209,168,0)}}
+.ghost{background:none;border:1px solid var(--line);color:var(--mist);font:500 .8rem var(--sans);padding:7px 12px;border-radius:999px;cursor:pointer;transition:all .3s var(--ease);text-decoration:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.ghost:hover{color:var(--gold-soft);border-color:var(--gold);background:rgba(212,180,131,.07)}
+.ghost.active-loc{color:var(--gold-soft);border-color:rgba(212,180,131,.55);background:rgba(212,180,131,.12)}
+.user-pill{font-size:.78rem;color:var(--gold-soft);border:1px solid rgba(212,180,131,.35);background:rgba(212,180,131,.09);padding:6px 11px;border-radius:999px}
+
+/* conversation */
+main{flex:1;overflow-y:auto;padding:26px 4px 10px;scroll-behavior:smooth;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.welcome{min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:26px;padding-bottom:30px}
+.welcome h2{font-family:var(--serif);font-weight:500;font-size:clamp(2.3rem,7vw,3.6rem);line-height:1.05;max-width:12em}
+.welcome h2 span{display:inline-block;opacity:0;transform:translateY(.5em);filter:blur(6px);animation:rise .9s var(--ease) forwards}
+@keyframes rise{to{opacity:1;transform:none;filter:none}}
+.welcome p{color:var(--mist);max-width:30em;line-height:1.6;opacity:0;animation:rise 1s var(--ease) .9s forwards}
+.chips{display:flex;flex-wrap:wrap;gap:10px}
+.chip{opacity:0;animation:rise .8s var(--ease) forwards;background:rgba(26,34,64,.6);backdrop-filter:blur(8px);
+  border:1px solid var(--line);color:var(--pearl);font:500 .88rem var(--sans);padding:11px 18px;border-radius:999px;cursor:pointer;
+  transition:transform .35s var(--ease),border-color .3s,background .3s}
+.chip:hover{transform:translateY(-3px);border-color:var(--gold);background:rgba(212,180,131,.1)}
+
+.msg{display:flex;gap:12px;margin-bottom:20px;animation:pop .6s var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.97)}}
+.msg.user{justify-content:flex-end}
+.avatar{width:28px;height:28px;border-radius:50%;flex:none;margin-top:3px;background:radial-gradient(circle at 30% 28%,var(--gold-soft),var(--gold) 45%,#6d3f68)}
+.bubble{max-width:min(82%,600px);padding:13px 18px;line-height:1.65;font-size:.96rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.bot .bubble{background:rgba(26,34,64,.72);backdrop-filter:blur(10px);border:1px solid rgba(154,163,199,.16);border-radius:4px 20px 20px 20px}
+.msg.user .bubble{background:linear-gradient(135deg,#e2c697,#c4a06a);color:#1b1608;font-weight:500;border-radius:20px 20px 4px 20px;box-shadow:0 8px 24px -10px rgba(212,180,131,.5)}
+.bubble img.chat-img{display:block;max-width:100%;max-height:380px;border-radius:14px;margin:8px 0;border:1px solid rgba(212,180,131,.35);object-fit:contain;background:rgba(13,18,34,.5)}
+.caret::after{content:"";display:inline-block;width:2px;height:1em;background:var(--gold);margin-left:3px;vertical-align:-2px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.typing{display:flex;gap:5px;padding:6px 2px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--gold);animation:bounce 1.2s ease-in-out infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-6px);opacity:1}}
+
+/* composer */
+.composer{padding:10px 0 18px}
+.field{position:relative;display:flex;align-items:flex-end;gap:10px;padding:8px 8px 8px 20px;border-radius:26px;
+  background:rgba(20,27,51,.85);backdrop-filter:blur(14px);border:1px solid var(--line);transition:border-color .4s,box-shadow .4s}
+.field:focus-within{border-color:var(--gold);box-shadow:0 0 0 4px rgba(212,180,131,.12),0 18px 40px -18px rgba(212,180,131,.35)}
+textarea{flex:1;resize:none;border:0;outline:0;background:none;color:var(--pearl);font:400 .98rem/1.5 var(--sans);max-height:150px;padding:9px 0}
+textarea::placeholder{color:#6f79a3}
+.mic{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);flex:none;cursor:pointer;
+  background:rgba(26,34,64,.8);color:var(--gold-soft);display:grid;place-items:center;
+  transition:all .3s var(--ease)}
+.mic:hover{border-color:var(--gold);background:rgba(212,180,131,.14)}
+.mic.recording{background:rgba(255,92,92,.2);border-color:#ff6b6b;color:#ff9b9b;
+  animation:micpulse 1.4s infinite}
+@keyframes micpulse{0%{box-shadow:0 0 0 0 rgba(255,107,107,.55)}70%{box-shadow:0 0 0 10px rgba(255,107,107,0)}100%{box-shadow:0 0 0 0 rgba(255,107,107,0)}}
+.send{position:relative;overflow:hidden;width:42px;height:42px;border-radius:50%;border:0;flex:none;cursor:pointer;
+  background:linear-gradient(135deg,var(--gold-soft),var(--gold));color:#1b1608;display:grid;place-items:center;
+  transition:transform .35s var(--ease),opacity .3s,filter .3s}
+.send:hover:not(:disabled){transform:scale(1.08) rotate(-8deg)}
+.send:active:not(:disabled){transform:scale(.94)}
+.send:disabled{opacity:.35;filter:grayscale(.6);cursor:default}
+.send svg{width:18px;height:18px}
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.55);transform:scale(0);animation:rip .6s ease-out forwards;pointer-events:none}
+@keyframes rip{to{transform:scale(4);opacity:0}}
+.note{text-align:center;font-size:.72rem;color:#6f79a3;margin-top:10px}
+
+@media (max-width:520px){
+  header{gap:7px;padding:12px 2px 10px}
+  .title h1{font-size:1.35rem}
+  .ghost{padding:6px 10px;font-size:.75rem}
+  .bubble{max-width:90%;font-size:.92rem;padding:11px 14px}
+  .composer{padding:8px 0 12px}
+}
+
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- Auth Modal -->
+<div class="auth-overlay" id="authOverlay">
+  <div class="auth-card">
+    <div class="auth-top">
+      <div class="orb" aria-hidden="true"></div>
+      <div>
+        <h2>Welcome to Iris</h2>
+        <div class="auth-sub">Sign in to access your private conversations</div>
+      </div>
+    </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" type="button">Sign In</button>
+      <button class="auth-tab" id="tabSignup" type="button">Create Account</button>
+    </div>
+    <form class="auth-form" id="authForm">
+      <input class="auth-input" id="authUser" type="text" placeholder="Username" autocomplete="username" required>
+      <input class="auth-input" id="authPass" type="password" placeholder="Password" autocomplete="current-password" required>
+      <div class="auth-err" id="authErr"></div>
+      <button class="auth-btn" id="authSubmit" type="submit">Sign In</button>
+    </form>
+  </div>
+</div>
+
+<!-- My Conversations Drawer -->
+<div class="backdrop" id="backdrop"></div>
+<aside class="drawer" id="drawer" aria-label="My Conversations">
+  <div class="drawer-head">
+    <h2>My Conversations</h2>
+    <button class="icon-btn" id="closeDrawer" type="button" aria-label="Close conversations">✕</button>
+  </div>
+  <button class="new-conv" id="drawerNew" type="button">+ New conversation</button>
+  <div class="conv-list" id="convList"></div>
+</aside>
+
+<div class="app">
+  <header>
+    <button class="ghost" id="openDrawer" type="button" aria-label="My Conversations">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      My Conversations
+    </button>
+    <div class="orb" aria-hidden="true"></div>
+    <div class="title"><h1>Iris</h1><div class="status"><b></b>Ready to help</div></div>
+    <span class="user-pill" id="userBadge" hidden></span>
+    <button class="ghost" id="locBtn" type="button" title="Allow or refresh GPS location">📍 Location</button>
+    <a class="ghost" href="landing.html" id="home">Home</a>
+    <button class="ghost" id="reset" type="button">New chat</button>
+    <button class="ghost" id="logoutBtn" type="button">Logout</button>
+  </header>
+
+  <main id="chat" aria-live="polite"></main>
+
+  <div class="composer">
+    <div class="field">
+      <textarea id="input" rows="1" placeholder="Ask Iris anything" aria-label="Message"></textarea>
+      <button class="mic" id="micBtn" type="button" aria-label="Voice input" title="Speak to Iris">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="22"/>
+        </svg>
+      </button>
+      <button class="send" id="send" type="button" aria-label="Send message" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+    <div class="note">Enter to send · Shift + Enter for a new line · Click mic to speak</div>
+  </div>
+</div>
+
+<script>
+const chat = document.getElementById('chat');
+const input = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const micBtn = document.getElementById('micBtn');
+const locBtn = document.getElementById('locBtn');
+const drawer = document.getElementById('drawer');
+const backdrop = document.getElementById('backdrop');
+const convList = document.getElementById('convList');
+
+const authOverlay = document.getElementById('authOverlay');
+const authForm = document.getElementById('authForm');
+const authUser = document.getElementById('authUser');
+const authPass = document.getElementById('authPass');
+const authErr = document.getElementById('authErr');
+const authSubmit = document.getElementById('authSubmit');
+const tabLogin = document.getElementById('tabLogin');
+const tabSignup = document.getElementById('tabSignup');
+const userBadge = document.getElementById('userBadge');
+
+let authMode = 'login';
+let currentUser = null;
+let busy = false;
+let userLocation = null;
+let store = { activeId: null, sessions: [] };
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
+
+function isImageUrl(url) {
+  return /^https?:\/\//i.test(url) && (
+    /\.(png|jpe?g|gif|webp|avif)(\?.*)?$/i.test(url) ||
+    /apify\.com\/v2\/key-value-stores\/.*\/records\//i.test(url) ||
+    /image\.pollinations\.ai\/prompt\//i.test(url)
+  );
+}
+
+function renderBubble(bubble, text) {
+  bubble.innerHTML = "";
+  const raw = String(text || "");
+
+  const mdMatch = raw.match(/!\[([^\]]*)\]\s*\(([\s\S]*?)\)/);
+  const urlMatch = raw.match(/(https?:\/\/[^\s)]+(?:\s+[^\s)]+)*)/);
+
+  let imgUrl = "";
+  let altText = "Generated image";
+  let matchedBlock = "";
+
+  if (mdMatch) {
+    matchedBlock = mdMatch[0];
+    altText = (mdMatch[1] || "Generated image").trim();
+    imgUrl = mdMatch[2].replace(/\s+/g, "").replace(/[.,!?;:]+$/, "");
+  } else if (urlMatch) {
+    const cleaned = urlMatch[1].replace(/\s+/g, "").replace(/[.,!?;:]+$/, "");
+    if (isImageUrl(cleaned)) {
+      matchedBlock = urlMatch[0];
+      imgUrl = cleaned;
+    }
+  }
+
+  if (!imgUrl) {
+    bubble.textContent = raw;
+    return;
+  }
+
+  const leftover = raw.replace(matchedBlock, "").trim();
+  if (leftover) {
+    const note = document.createElement("div");
+    note.textContent = leftover;
+    bubble.appendChild(note);
+  }
+
+  const img = document.createElement("img");
+  img.className = "chat-img";
+  img.src = imgUrl;
+  img.alt = altText;
+  img.loading = "lazy";
+  bubble.appendChild(img);
+}
+
+/* ---------- Geolocation Logic ---------- */
+function requestUserLocation(forcePrompt = false) {
+  if (!("geolocation" in navigator)) {
+    if (forcePrompt) {
+      input.placeholder = "Location not supported by this browser";
+    }
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userLocation = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lon: Number(pos.coords.longitude.toFixed(6)),
+        accuracy: Math.round(pos.coords.accuracy)
+      };
+      locBtn.classList.add("active-loc");
+      locBtn.textContent = "📍 Location On";
+      if (input.placeholder.includes("Location")) {
+        input.placeholder = "Ask Iris anything";
+      }
+    },
+    err => {
+      console.warn("Geolocation error:", err.message);
+      locBtn.classList.remove("active-loc");
+      locBtn.textContent = "📍 Location";
+      if (forcePrompt) {
+        input.placeholder = "Location blocked — enable in browser site settings";
+      }
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+  );
+}
+
+locBtn.addEventListener("click", () => requestUserLocation(true));
+
+/* ---------- Auth Logic ---------- */
+function setAuthMode(mode) {
+  authMode = mode;
+  tabLogin.classList.toggle('active', mode === 'login');
+  tabSignup.classList.toggle('active', mode === 'signup');
+  authSubmit.textContent = mode === 'login' ? 'Sign In' : 'Create Account';
+  authPass.autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+  authErr.textContent = '';
+}
+
+tabLogin.onclick = () => setAuthMode('login');
+tabSignup.onclick = () => setAuthMode('signup');
+
+function showLoginScreen() {
+  currentUser = null;
+  userBadge.hidden = true;
+  authOverlay.classList.remove('hidden');
+  authUser.focus();
+}
+
+function onAuthenticated(username) {
+  currentUser = username;
+  userBadge.textContent = '@' + username;
+  userBadge.hidden = false;
+  authOverlay.classList.add('hidden');
+  store = loadStore();
+  if (store.activeId && getActiveSession()) {
+    switchSession(store.activeId);
+  } else {
+    createNewSession();
+  }
+  requestUserLocation(false);
+  input.focus();
+}
+
+authForm.addEventListener('submit', async e => {
+  e.preventDefault();
+  authErr.textContent = '';
+  authSubmit.disabled = true;
+  try {
+    const res = await fetch(authMode === 'login' ? '/login' : '/signup', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: authUser.value.trim(), password: authPass.value })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || 'Authentication failed');
+    }
+    authPass.value = '';
+    onAuthenticated(data.user);
+  } catch (err) {
+    authErr.textContent = err.message;
+  } finally {
+    authSubmit.disabled = false;
+  }
+});
+
+document.getElementById('logoutBtn').onclick = async () => {
+  if (busy) return;
+  await fetch('/logout', { method: 'POST', credentials: 'include' });
+  showLoginScreen();
+};
+
+async function checkSession() {
+  try {
+    const res = await fetch('/me', { credentials: 'include' });
+    if (res.ok) {
+      const data = await res.json();
+      onAuthenticated(data.user);
+      return;
+    }
+  } catch {}
+  showLoginScreen();
+}
+
+/* ---------- Conversation Store (Per User) ---------- */
+function storageKey() {
+  return `iris_conversations_v1_${currentUser || 'guest'}`;
+}
+
+function makeId() {
+  return 'thread_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+}
+
+function loadStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(storageKey()) || 'null');
+    if (raw && Array.isArray(raw.sessions)) return raw;
+  } catch {}
+  return { activeId: null, sessions: [] };
+}
+
+function saveStore() {
+  if (!currentUser) return;
+  localStorage.setItem(storageKey(), JSON.stringify(store));
+}
+
+function getActiveSession() {
+  return store.sessions.find(s => s.id === store.activeId) || null;
+}
+
+function createNewSession() {
+  store.activeId = makeId();
+  saveStore();
+  renderDrawer();
+  welcome();
+}
+
+function ensureSession(firstUserText) {
+  let session = getActiveSession();
+  if (!session) {
+    session = {
+      id: store.activeId || makeId(),
+      title: firstUserText.slice(0, 42) + (firstUserText.length > 42 ? '…' : ''),
+      updatedAt: Date.now(),
+      messages: []
+    };
+    store.activeId = session.id;
+    store.sessions.unshift(session);
+  }
+  return session;
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' · ' +
+         d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function renderDrawer() {
+  if (!store.sessions.length) {
+    convList.innerHTML = '<div class="conv-empty">No saved conversations yet.<br>Start chatting and your threads will appear here.</div>';
+    return;
+  }
+  convList.innerHTML = store.sessions.map(s => `
+    <div class="conv-item ${s.id === store.activeId ? 'active' : ''}" data-id="${s.id}">
+      <div class="conv-meta">
+        <div class="conv-title">${escapeHtml(s.title || 'New conversation')}</div>
+        <div class="conv-time">${formatTime(s.updatedAt)} · ${s.messages.length} msgs</div>
+      </div>
+      <button class="conv-del" type="button" data-del="${s.id}" title="Delete conversation">×</button>
+    </div>
+  `).join('');
+
+  convList.querySelectorAll('.conv-item').forEach(el => {
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-del]') || busy) return;
+      switchSession(el.dataset.id);
+      toggleDrawer(false);
+    });
+  });
+
+  convList.querySelectorAll('[data-del]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (busy) return;
+      deleteSession(btn.dataset.del);
+    });
+  });
+}
+
+function switchSession(id) {
+  const session = store.sessions.find(s => s.id === id);
+  if (!session) return;
+  store.activeId = session.id;
+  saveStore();
+  renderDrawer();
+  chat.innerHTML = '';
+  if (!session.messages.length) {
+    welcome();
+  } else {
+    session.messages.forEach(m => addMsg(m.role, m.text, false));
+    scrollDown();
+  }
+}
+
+function deleteSession(id) {
+  store.sessions = store.sessions.filter(s => s.id !== id);
+  if (store.activeId === id) {
+    if (store.sessions.length) {
+      switchSession(store.sessions[0].id);
+      return;
+    } else {
+      store.activeId = makeId();
+      welcome();
+    }
+  }
+  saveStore();
+  renderDrawer();
+}
+
+function toggleDrawer(open) {
+  drawer.classList.toggle('open', open);
+  backdrop.classList.toggle('open', open);
+}
+
+/* ---------- Backend Streaming ---------- */
+async function streamFromBackend(text, bubble, tid) {
+  if (!userLocation) {
+    requestUserLocation(false);
+  }
+
+  const res = await fetch("/chat", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: text,
+      thread_id: tid,
+      location: userLocation
+    }),
+  });
+
+  if (res.status === 401) {
+    showLoginScreen();
+    throw new Error("Session expired. Please sign in again.");
+  }
+
+  if (!res.ok || !res.body) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+
+  bubble.textContent = "";
+  bubble.classList.add("caret");
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let fullReply = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const piece = decoder.decode(value, { stream: true });
+    if (piece) {
+      fullReply += piece;
+      bubble.textContent = fullReply;
+      scrollDown();
+    }
+  }
+
+  const tail = decoder.decode();
+  if (tail) {
+    fullReply += tail;
+    bubble.textContent = fullReply;
+    scrollDown();
+  }
+
+  bubble.classList.remove("caret");
+  renderBubble(bubble, fullReply);
+  scrollDown();
+  return fullReply;
+}
+
+async function submit(text) {
+  text = text.trim();
+  if (!text || busy || !currentUser) return;
+  busy = true;
+  input.value = "";
+  grow();
+  sync();
+
+  const session = ensureSession(text);
+  session.messages.push({ role: "user", text });
+  session.updatedAt = Date.now();
+  saveStore();
+  renderDrawer();
+
+  addMsg("user", text);
+  const bubble = addMsg("bot");
+  bubble.innerHTML = '<div class="typing"><i></i><i></i><i></i></div>';
+
+  try {
+    const reply = await streamFromBackend(text, bubble, session.id);
+    session.messages.push({ role: "bot", text: reply });
+    session.updatedAt = Date.now();
+    saveStore();
+    renderDrawer();
+  } catch (e) {
+    bubble.classList.remove("caret");
+    bubble.textContent = `Something went wrong: ${e.message}`;
+  }
+
+  busy = false;
+  sync();
+  input.focus();
+}
+
+/* ---------- Voice Input (Web Speech API) ---------- */
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (!SpeechRecognition) {
+  micBtn.style.display = 'none';
+} else {
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'en-IN';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+
+  let isRecording = false;
+  let baseText = '';
+
+  recognition.onstart = () => {
+    isRecording = true;
+    baseText = input.value ? input.value.trim() + ' ' : '';
+    micBtn.classList.add('recording');
+    input.placeholder = 'Listening... speak now';
+  };
+
+  recognition.onresult = event => {
+    let transcript = '';
+    let isFinal = false;
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      transcript += event.results[i][0].transcript;
+      if (event.results[i].isFinal) isFinal = true;
+    }
+    input.value = (baseText + transcript).trim();
+    grow();
+    sync();
+
+    if (isFinal && input.value.trim()) {
+      submit(input.value);
+    }
+  };
+
+  recognition.onerror = event => {
+    console.warn('Speech recognition error:', event.error);
+    input.placeholder = event.error === 'not-allowed'
+      ? 'Mic permission blocked in browser'
+      : 'Ask Iris anything';
+  };
+
+  recognition.onend = () => {
+    isRecording = false;
+    micBtn.classList.remove('recording');
+    if (input.placeholder === 'Listening... speak now') {
+      input.placeholder = 'Ask Iris anything';
+    }
+  };
+
+  micBtn.addEventListener('click', () => {
+    if (busy) return;
+    if (isRecording) {
+      recognition.stop();
+    } else {
+      try {
+        recognition.start();
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+  });
+}
+
+/* ---------- UI Helpers ---------- */
+function welcome() {
+  const words = 'Good to see you. What shall we explore?'.split(' ');
+  const h = words.map((w, i) => `<span style="animation-delay:${i * 90}ms">${w}</span>`).join(' ');
+  const chips = ['Plan my week', 'Explain a tricky idea', 'Draft a polite email'];
+  chat.innerHTML = `<section class="welcome">
+    <h2>${h}</h2>
+    <p>Ask a question, share a draft, or think something through out loud. I’ll keep up.</p>
+    <div class="chips">${chips.map((c, i) => `<button class="chip" type="button" style="animation-delay:${1300 + i * 130}ms">${c}</button>`).join('')}</div>
+  </section>`;
+  chat.querySelectorAll('.chip').forEach(b => b.onclick = () => submit(b.textContent));
+}
+
+function addMsg(role, text = '', shouldScroll = true) {
+  chat.querySelector('.welcome')?.remove();
+  const el = document.createElement('div');
+  el.className = `msg ${role}`;
+  el.innerHTML = (role === 'bot' ? '<div class="avatar"></div>' : '') + '<div class="bubble"></div>';
+  const bubble = el.querySelector('.bubble');
+  if (role === 'bot') {
+    renderBubble(bubble, text);
+  } else {
+    bubble.textContent = text;
+  }
+  chat.appendChild(el);
+  if (shouldScroll) scrollDown();
+  return bubble;
+}
+
+function scrollDown() { chat.scrollTo({ top: chat.scrollHeight }); }
+function grow() { input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px'; }
+function sync() { sendBtn.disabled = busy || !input.value.trim(); }
+
+input.addEventListener('input', () => { grow(); sync(); });
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(input.value); }
+});
+sendBtn.addEventListener('click', e => {
+  const r = document.createElement('span'), b = sendBtn.getBoundingClientRect();
+  r.className = 'ripple';
+  r.style.cssText = `width:20px;height:20px;left:${e.clientX - b.left - 10}px;top:${e.clientY - b.top - 10}px`;
+  sendBtn.appendChild(r); setTimeout(() => r.remove(), 600);
+  submit(input.value);
+});
+
+document.getElementById('openDrawer').onclick = () => toggleDrawer(true);
+document.getElementById('closeDrawer').onclick = () => toggleDrawer(false);
+backdrop.onclick = () => toggleDrawer(false);
+document.getElementById('drawerNew').onclick = () => { if (!busy) { createNewSession(); toggleDrawer(false); input.focus(); } };
+document.getElementById('reset').onclick = () => { if (!busy) { createNewSession(); input.focus(); } };
+
+checkSession();
+
+/* fade out when going back to the landing page */
+document.getElementById('home').addEventListener('click', e => {
+  e.preventDefault(); document.body.classList.add('leaving');
+  setTimeout(() => location.href = 'landing.html', 350);
+});
+addEventListener('pageshow', () => document.body.classList.remove('leaving'));
+</script>
+</body>
+</html>
