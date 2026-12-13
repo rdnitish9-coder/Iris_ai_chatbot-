@@ -18,7 +18,7 @@ for p in (str(BASE_DIR), str(PARENT_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from trial1 import work
+from trial1 import current_location_ctx, work
 
 app = FastAPI()
 
@@ -66,6 +66,11 @@ init_db()
 def hash_password(password: str, salt: str) -> str:
     dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000)
     return dk.hex()
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "ok"}
 
 
 @app.get("/")
@@ -140,6 +145,23 @@ async def me(req: Request):
     return {"user": user}
 
 
+def _extract_location(data: dict) -> dict | None:
+    raw_loc = data.get("location")
+    if isinstance(raw_loc, dict) and raw_loc.get("lat") is not None and raw_loc.get("lon") is not None:
+        return {
+            "lat": raw_loc["lat"],
+            "lon": raw_loc["lon"],
+            "accuracy": raw_loc.get("accuracy"),
+        }
+    if data.get("lat") is not None and data.get("lon") is not None:
+        return {
+            "lat": data["lat"],
+            "lon": data["lon"],
+            "accuracy": data.get("accuracy"),
+        }
+    return None
+
+
 @app.post("/chat")
 async def chat(req: Request):
     user = req.session.get("user")
@@ -149,11 +171,13 @@ async def chat(req: Request):
     data = await req.json()
     raw_thread = str(data.get("thread_id", "1"))
     scoped_thread_id = f"{user}:{raw_thread}"
+    location_payload = _extract_location(data)
 
     config = {"configurable": {"thread_id": scoped_thread_id}}
     state = {"messages": [HumanMessage(content=data["message"])]}
 
     def gen():
+        token = current_location_ctx.set(location_payload)
         try:
             for chunk, meta in work.stream(state, config=config, stream_mode="messages"):
                 if (
@@ -165,5 +189,7 @@ async def chat(req: Request):
         except Exception as exc:
             print("STREAM ERROR:", repr(exc), flush=True)
             raise
+        finally:
+            current_location_ctx.reset(token)
 
     return StreamingResponse(gen(), media_type="text/plain; charset=utf-8")
