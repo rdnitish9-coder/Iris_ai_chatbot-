@@ -182,7 +182,7 @@ def get_current_location() -> str:
     return f"Current Coordinates: latitude {lat}, longitude {lon}{acc_text}"
 @tool
 def get_driving_route(origin: str, destination: str) -> str:
-    """Get driving distance (km) and estimated travel time between two places using OSRM."""
+    """Get a single direct driving route with distance, estimated time, and step-by-step directions using OSRM."""
     try:
         src = _geocode_place(origin)
         dst = _geocode_place(destination)
@@ -191,20 +191,57 @@ def get_driving_route(origin: str, destination: str) -> str:
         if not dst:
             return f"Could not locate destination: '{destination}'."
 
-        lat1, lon1, _ = src
-        lat2, lon2, _ = dst
+        lat1, lon1, src_label = src
+        lat2, lon2, dst_label = dst
         url = f"https://router.project-osrm.org/route/v1/driving/{lon1},{lat1};{lon2},{lat2}"
-        res = requests.get(url, params={"overview": "false"}, timeout=10)
+        res = requests.get(
+            url,
+            params={"overview": "false", "steps": "true"},
+            timeout=10,
+        )
         res.raise_for_status()
         routes = res.json().get("routes") or []
         if not routes:
             return f"No driving route found from '{origin}' to '{destination}'."
 
-        dist_km = routes[0]["distance"] / 1000
-        mins = routes[0]["duration"] / 60
+        route = routes[0]
+        dist_km = route["distance"] / 1000
+        mins = route["duration"] / 60
+
+        step_lines = []
+        legs = route.get("legs") or []
+        step_num = 1
+        for leg in legs:
+            for st in leg.get("steps") or []:
+                maneuver = st.get("maneuver") or {}
+                m_type = maneuver.get("type", "")
+                modifier = maneuver.get("modifier", "")
+                road_name = st.get("name") or "unnamed road"
+                st_dist_m = st.get("distance", 0)
+
+                if m_type == "arrive":
+                    desc = f"Arrive at {dst_label}"
+                elif m_type == "depart":
+                    desc = f"Start on {road_name}"
+                else:
+                    dir_text = f"{m_type} {modifier}".strip()
+                    desc = f"{dir_text.capitalize()} onto {road_name}"
+
+                if st_dist_m >= 1000:
+                    dist_str = f" ({st_dist_m / 1000:.1f} km)"
+                elif st_dist_m > 0:
+                    dist_str = f" ({st_dist_m:.0f} m)"
+                else:
+                    dist_str = ""
+
+                step_lines.append(f"{step_num}. {desc}{dist_str}")
+                step_num += 1
+
+        directions_block = "\n".join(step_lines) if step_lines else "Follow the direct road path between origin and destination."
         return (
-            f"Route: {origin} -> {destination}\n"
-            f"Distance: {dist_km:.1f} km | Est. Driving Time: {mins:.0f} mins"
+            f"Direct Route: {src_label} -> {dst_label}\n"
+            f"Total Distance: {dist_km:.1f} km | Est. Driving Time: {mins:.0f} mins\n\n"
+            f"Directions:\n{directions_block}"
         )
     except requests.RequestException as e:
         return f"Routing error: {e}"
@@ -240,3 +277,4 @@ if __name__ == "__main__":
                 print(chunk.content,end="",flush = True)
                 time.sleep(0.09)
         print()
+        
